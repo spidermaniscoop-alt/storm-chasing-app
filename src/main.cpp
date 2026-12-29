@@ -11,7 +11,7 @@
 const char* WIFI_SSID     = "YOUR_WIFI_NAME";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 
-// Default coordinates (e.g., Sioux Falls, SD - update to your location or GPS feed)
+// Default coordinates (Sioux Falls, SD - change to your location)
 double myLat = 43.5446;
 double myLon = -96.7311;
 
@@ -103,9 +103,8 @@ public:
 
 LGFX lcd;
 
-// --- HAVERSINE DISTANCE (MILES) ---
 double calcDistanceMiles(double lat1, double lon1, double lat2, double lon2) {
-  const double R = 3958.8; // Earth radius in miles
+  const double R = 3958.8;
   double dLat = radians(lat2 - lat1);
   double dLon = radians(lon2 - lon1);
   double a = sin(dLat / 2) * sin(dLat / 2) +
@@ -160,7 +159,7 @@ void drawUI(float tempF, float windMph, String alertTitle, String alertArea, dou
   }
 
   // Bottom Panel: Active NWS Warning Banner
-  uint16_t bannerColor = (alertTitle != "NO ACTIVE WARNINGS") ? TFT_RED : TFT_DARKGREEN;
+  uint16_t bannerColor = (alertTitle != "NO ACTIVE WARNINGS" && alertTitle != "WAITING FOR WIFI") ? TFT_RED : TFT_DARKGREEN;
   lcd.fillRoundRect(20, 275, 760, 185, 12, bannerColor);
   lcd.setTextColor(TFT_WHITE);
   lcd.setTextSize(3);
@@ -173,7 +172,10 @@ void drawUI(float tempF, float windMph, String alertTitle, String alertArea, dou
 }
 
 void fetchWeatherAndAlerts() {
-  if (WiFi.status() != WL_CONNECTED) return;
+  if (WiFi.status() != WL_CONNECTED) {
+    drawUI(0.0, 0.0, "WAITING FOR WIFI", "Edit WIFI_SSID & WIFI_PASSWORD in code.", -1.0);
+    return;
+  }
 
   HTTPClient http;
   float tempF = 0.0;
@@ -209,14 +211,13 @@ void fetchWeatherAndAlerts() {
       alertArea = features[0]["properties"]["areaDesc"].as<String>();
       if (alertArea.length() > 60) alertArea = alertArea.substring(0, 57) + "...";
 
-      // Estimate distance to first polygon vertex if geometry exists
       JsonArray coords = features[0]["geometry"]["coordinates"][0][0];
       if (!coords.isNull() && coords.size() >= 2) {
         double warnLon = coords[0];
         double warnLat = coords[1];
         nearestDist = calcDistanceMiles(myLat, myLon, warnLat, warnLon);
       } else {
-        nearestDist = 0.0; // Warning covers current zone directly
+        nearestDist = 0.0;
       }
     }
   }
@@ -229,15 +230,15 @@ void setup() {
   Serial.begin(115200);
   lcd.init();
   lcd.setBrightness(220);
-  lcd.fillScreen(TFT_BLACK);
-  lcd.setTextColor(TFT_WHITE);
-  lcd.setTextSize(3);
-  lcd.setCursor(40, 200);
-  lcd.print("Connecting to WiFi...");
+
+  // Draw HUD immediately so screen lights up even without Wi-Fi
+  drawUI(0.0, 0.0, "WAITING FOR WIFI", "Connecting to Wi-Fi network...", -1.0);
 
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  while (WiFi.status() != WL_CONNECTED) {
+  int attempts = 0;
+  while (WiFi.status() != WL_CONNECTED && attempts < 20) {
     delay(500);
+    attempts++;
   }
 
   fetchWeatherAndAlerts();
@@ -247,14 +248,12 @@ unsigned long lastUpdate = 0;
 
 void loop() {
   uint16_t x, y;
-  // Touch anywhere to force immediate refresh
   if (lcd.getTouch(&x, &y)) {
     lcd.fillRect(0, 0, 800, 55, TFT_DARKCYAN);
     fetchWeatherAndAlerts();
     delay(500);
   }
 
-  // Auto-refresh every 60 seconds
   if (millis() - lastUpdate > 60000) {
     lastUpdate = millis();
     fetchWeatherAndAlerts();
