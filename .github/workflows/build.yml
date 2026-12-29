@@ -1,0 +1,30 @@
+name: Build ESP32-S3 Firmware
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Compile Firmware
+        run: pio run
+
+      - name: Upload .bin Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hosyond-storm-chaser-firmware
+          path: .pio/build/hosyond_esp32s3_5inch/firmware.bin
